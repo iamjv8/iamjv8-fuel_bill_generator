@@ -114,6 +114,34 @@ Nothing is uploaded anywhere — the app makes no network requests at all.
 
 ---
 
+## Deploying to Vercel
+
+The repo builds as a static Vite site. `vercel.json` sets the framework, output
+directory, SPA rewrites and cache headers, so no dashboard configuration is
+needed beyond pointing Vercel at the right branch.
+
+**Set the production branch to `master`.** In *Settings → Git → Production
+Branch*, choose `master` (not `main`). The `main` branch on this remote holds
+only a licence file; the application lives on `master`.
+
+Verify a clean build the way Vercel does:
+
+```bash
+git clone --branch master <repo-url> && cd <repo>
+npm install
+npm run build      # emits dist/
+```
+
+Common failures:
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `ENOENT: package.json` at `/vercel/path0/` | Deploying a branch that has no app code | Point Production Branch at `master` |
+| `ENOENT: package.json` with the app in a subfolder | Repo root is above the app directory | Set **Root Directory** to the app folder, or move the app to the repo root |
+| Build passes, page 404s on refresh | SPA rewrite missing | Already handled by `vercel.json` |
+
+`npm run preview` serves the production build locally on port 4180.
+
 ## Architecture
 
 ```
