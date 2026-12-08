@@ -218,14 +218,12 @@ export async function exportPdf(node, filename) {
   const { width, height } = canvas
   const rgb = canvasToRgb(canvas)
 
-  // Each scanline is prefixed with a filter byte (0 = none).
-  const stride = width * 3
-  const raw = new Uint8Array((stride + 1) * height)
-  for (let y = 0; y < height; y += 1) {
-    raw[y * (stride + 1)] = 0
-    raw.set(rgb.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1)
-  }
-  const compressed = zlibStored(raw)
+  // A PDF image XObject holds a bare sample array: for /DeviceRGB with 8 bits
+  // per component that is exactly width*3 bytes per row, with no per-row
+  // filter byte. (That convention belongs to PNG/TIFF, not PDF.) Adding one
+  // byte per row shifts every subsequent row by an extra byte, which viewers
+  // render as a diagonal shear.
+  const compressed = zlibStored(rgb)
 
   // Device px -> pt, accounting for the capture scale.
   const pxToPt = CSS_PX_TO_PT / scale

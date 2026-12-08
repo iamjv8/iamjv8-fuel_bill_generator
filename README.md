@@ -179,6 +179,14 @@ blob URL is treated as cross-origin by Chrome and taints the canvas, which
 makes `toDataURL()` throw. The PDF is then written by hand as a minimal PDF 1.4
 file containing one image XObject.
 
+**PDF image data is a bare sample array.** A PDF image XObject holds raw
+samples — for `/DeviceRGB` at 8 bits per component, exactly `width * 3` bytes
+per row, with **no per-row filter byte**. The PNG/TIFF convention of prefixing
+each scanline with a filter byte does not apply here. Adding one shifts every
+subsequent row by an extra byte, which viewers render as a diagonal shear; the
+offset accumulates to `height` bytes by the last row. Verified with
+`raw.length === width * 3 * height`.
+
 **PDF pages use standard geometry.** The PDF is A4 portrait (595.28 × 841.89 pt),
 with the receipt centred horizontally and bottom-aligned to a 10 mm margin.
 Sizing the page to the receipt image instead produces an unprintable sliver —
@@ -238,6 +246,7 @@ Logos were verified separately end-to-end, for both bundled and uploaded marks:
 | PDF page ratio ~1:1.41 | ✅ (not a sliver) |
 | PDF image fits inside the page | ✅ |
 | PDF image centred horizontally | ✅ |
+| PDF image is a raw sample array (no row filter bytes) | ✅ |
 | Exported receipts contain no colour in the logo | ✅ max channel spread 0 |
 | Bundled SVG appears in the exported PNG | ✅ 797 KB, valid signature |
 | Bundled SVG appears in the exported PDF | ✅ stream decompresses to exact size |
