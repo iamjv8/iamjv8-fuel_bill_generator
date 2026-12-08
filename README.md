@@ -179,6 +179,19 @@ blob URL is treated as cross-origin by Chrome and taints the canvas, which
 makes `toDataURL()` throw. The PDF is then written by hand as a minimal PDF 1.4
 file containing one image XObject.
 
+**PDF pages use standard geometry.** The PDF is A4 portrait (595.28 × 841.89 pt),
+with the receipt centred horizontally and bottom-aligned to a 10 mm margin.
+Sizing the page to the receipt image instead produces an unprintable sliver —
+a 260 × 884 CSS px receipt becomes 5.4 in × 18.4 in, which viewers scale down
+until the page looks broken. `exportPdf` also divides the CSS-px→pt factor by
+the capture scale, since the canvas holds device pixels:
+
+```js
+const pxToPt = CSS_PX_TO_PT / scale   // 0.75 / 2 = 0.375
+```
+
+Using `0.75` directly on a 2× canvas yields a page twice the intended size.
+
 **Images are inlined before serialisation.** A data-URI SVG document cannot
 resolve same-origin image URLs, so a bundled `<img src="/logos/foo.svg">`
 renders fine on screen but comes out **blank in the export**. `inlineImages()`
@@ -221,6 +234,10 @@ Logos were verified separately end-to-end, for both bundled and uploaded marks:
 | --- | --- |
 | Bundled SVG renders on the receipt | ✅ `/logos/Indian_Oil_Logo.svg` |
 | Bundled SVG is neutral greyscale | ✅ max channel spread 0 |
+| PDF page is A4 portrait | ✅ 595.28 × 841.89 pt |
+| PDF page ratio ~1:1.41 | ✅ (not a sliver) |
+| PDF image fits inside the page | ✅ |
+| PDF image centred horizontally | ✅ |
 | Exported receipts contain no colour in the logo | ✅ max channel spread 0 |
 | Bundled SVG appears in the exported PNG | ✅ 797 KB, valid signature |
 | Bundled SVG appears in the exported PDF | ✅ stream decompresses to exact size |
@@ -340,7 +357,7 @@ originals, so the generated set spans the same range (mean 199–238).
 - Uploaded logos count against the ~5 MB `localStorage` budget, which is why
   the per-file limit is 512 KB.
 - PDF export embeds an uncompressed-deflate RGB image, so files are larger than
-  a JPEG-based PDF would be (≈2.7 MB for a 520×1768 receipt). Correctness was
+  a JPEG-based PDF would be (≈1.7–2.8 MB depending on template). Correctness was
   prioritised over size.
 - Procedural textures are resolution-independent but are not pixel-identical to
   the reference's photographs; they match the measured luminance and contrast

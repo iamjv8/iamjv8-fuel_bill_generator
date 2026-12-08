@@ -146,7 +146,23 @@ export async function exportPng(node, filename) {
 /* Minimal PDF writer                                                  */
 /* ------------------------------------------------------------------ */
 
-const PDF_PX_TO_PT = 0.75 // css px -> pdf pt at 96dpi
+/**
+ * Page geometry.
+ *
+ * Two things this must get right:
+ *
+ * 1. **Scale.** The canvas is captured at `scale`x device pixels, so the
+ *    CSS-px→pt factor (0.75 at 96dpi) has to be divided by `scale`. Using
+ *    0.75 directly on a 2x canvas produces a page twice the intended size.
+ *
+ * 2. **Page shape.** A receipt is tall and narrow. Sizing the page to the
+ *    image yields an unprintable sliver (e.g. 5.4in × 18.4in), so instead we
+ *    print onto a standard A4 portrait page, centred horizontally, with the
+ *    receipt scaled to a sensible printable width.
+ */
+const A4 = { width: 595.28, height: 841.89 } // pt
+const PAGE_MARGIN = 28.35 // 10mm in pt
+const CSS_PX_TO_PT = 0.75 // css px -> pt at 96dpi
 
 /** Flatten a canvas to raw RGB bytes. */
 const canvasToRgb = (canvas) => {
@@ -197,7 +213,8 @@ const zlibStored = (bytes) => {
 }
 
 export async function exportPdf(node, filename) {
-  const canvas = await nodeToCanvas(node, { scale: 2 })
+  const scale = 2
+  const canvas = await nodeToCanvas(node, { scale })
   const { width, height } = canvas
   const rgb = canvasToRgb(canvas)
 
@@ -210,8 +227,24 @@ export async function exportPdf(node, filename) {
   }
   const compressed = zlibStored(raw)
 
-  const pageW = +(width * PDF_PX_TO_PT).toFixed(2)
-  const pageH = +(height * PDF_PX_TO_PT).toFixed(2)
+  // Device px -> pt, accounting for the capture scale.
+  const pxToPt = CSS_PX_TO_PT / scale
+  const receiptW = width * pxToPt
+  const receiptH = height * pxToPt
+
+  // Fit the receipt into the printable area, never enlarging past 1:1 so a
+  // short receipt does not stretch to fill the page.
+  const availW = A4.width - PAGE_MARGIN * 2
+  const availH = A4.height - PAGE_MARGIN * 2
+  const fit = Math.min(1, availW / receiptW, availH / receiptH)
+  const drawW = +(receiptW * fit).toFixed(2)
+  const drawH = +(receiptH * fit).toFixed(2)
+
+  // Centre horizontally; position from the top margin vertically.
+  const offsetX = +((A4.width - drawW) / 2).toFixed(2)
+  const offsetY = +(A4.height - PAGE_MARGIN - drawH).toFixed(2)
+  const pageW = +A4.width.toFixed(2)
+  const pageH = +A4.height.toFixed(2)
 
   const enc = new TextEncoder()
   const parts = []
@@ -239,7 +272,9 @@ export async function exportPdf(node, filename) {
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] ` +
       '/Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
   )
-  const content = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`
+  // `cm` sets the image's user-space transform: width, height, then x/y offset.
+  const content =
+    `q\n${drawW} 0 0 ${drawH} ${offsetX} ${offsetY} cm\n/Im0 Do\nQ\n`
   startObj(4)
   push(`<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`)
   startObj(5)
