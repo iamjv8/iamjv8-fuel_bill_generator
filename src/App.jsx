@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import {
   APP_NAME,
   APP_TAGLINE,
@@ -12,18 +13,65 @@ import {
 import { useStore } from './store.js'
 import Receipt from './templates.jsx'
 import { exportPdf, exportPng } from './export.js'
+import BulkPanel from './bulk/BulkPanel.jsx'
+import { renderBatchToZip } from './bulk/render.js'
 
+/* ------------------------------------------------------------------ */
+/* Icons & Branding                                                   */
 /* ------------------------------------------------------------------ */
 
 const Logo = () => (
-  <svg viewBox="0 0 120 120" aria-hidden="true">
-    <rect x="18" y="10" width="84" height="100" rx="10" fill="#0f766e" />
-    <rect x="30" y="26" width="60" height="8" rx="4" fill="#ecfdf9" opacity=".9" />
-    <rect x="30" y="42" width="44" height="6" rx="3" fill="#ecfdf9" opacity=".7" />
-    <rect x="30" y="56" width="52" height="6" rx="3" fill="#ecfdf9" opacity=".7" />
-    <rect x="30" y="74" width="28" height="6" rx="3" fill="#5eead4" />
-    <circle cx="76" cy="86" r="14" fill="#f2a01d" />
-    <path d="M76 78v16M70 84h12" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
+  <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="32" height="32" rx="8" fill="#0D9488" />
+    <path d="M10 8H22V10H10V8Z" fill="white" />
+    <path d="M10 13H18V15H10V13Z" fill="white" fillOpacity="0.8" />
+    <path d="M10 18H22V20H10V18Z" fill="white" fillOpacity="0.8" />
+    <path d="M10 23H15V25H10V23Z" fill="#5EEAD4" />
+    <circle cx="21" cy="23" r="3" fill="#F59E0B" />
+  </svg>
+)
+
+const IconDownload = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+)
+
+const IconSave = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+    <polyline points="17 21 17 13 7 13 7 21" />
+    <polyline points="7 3 7 8 15 8" />
+  </svg>
+)
+
+const IconReset = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
+  </svg>
+)
+
+const IconHistory = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10" />
+    <polyline points="12 6 12 12 16 14" />
+  </svg>
+)
+
+const IconUpload = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="17 8 12 3 7 8" />
+    <line x1="12" y1="3" x2="12" y2="15" />
+  </svg>
+)
+
+const IconCheck = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12" />
   </svg>
 )
 
@@ -49,6 +97,7 @@ function TemplatePicker({ value, onChange }) {
             <div className="template-card__name">
               <span className="template-card__dot" />
               {t.name}
+              {value === t.id && <span className="template-card__badge"><IconCheck /> Selected</span>}
             </div>
             <div className="template-card__blurb">{t.blurb}</div>
           </div>
@@ -74,20 +123,13 @@ function TexturePicker({ value, onChange }) {
             onChange={() => onChange(t.id)}
           />
           <span className="swatch" style={textureChipStyle(t.id)} aria-hidden="true" />
-          {t.name}
+          <span>{t.name}</span>
         </label>
       ))}
     </div>
   )
 }
 
-/**
- * Pump-logo picker.
- *
- * Built-in marks are original artwork. Real fuel-company logos are trademarks,
- * so instead of bundling them the panel lets a user add their own image file;
- * it is read locally as a data URL and stored in this browser only.
- */
 function MarkPicker({ value, uploads, onChange, onAdd, onRemove }) {
   const inputRef = useRef(null)
   const [dragging, setDragging] = useState(false)
@@ -114,13 +156,13 @@ function MarkPicker({ value, uploads, onChange, onAdd, onRemove }) {
             ) : m.svg ? (
               <span
                 aria-hidden="true"
-                style={{ display: 'inline-flex', width: 22, height: 22 }}
+                style={{ display: 'inline-flex', width: 20, height: 20 }}
                 dangerouslySetInnerHTML={{ __html: m.svg }}
               />
             ) : (
               <span className="mark-chip__empty" aria-hidden="true" />
             )}
-            {m.name}
+            <span>{m.name}</span>
             {m.uploaded && (
               <span
                 role="button"
@@ -171,13 +213,11 @@ function MarkPicker({ value, uploads, onChange, onAdd, onRemove }) {
             e.target.value = ''
           }}
         />
-        <label htmlFor="logo-upload" className="btn uploader__btn">
-          Add your logo
+        <label htmlFor="logo-upload" className="btn btn--sm uploader__btn">
+          <IconUpload /> Add logo
         </label>
         <span className="uploader__hint">
-          Drop a PNG, JPEG, WebP or SVG here (max{' '}
-          {Math.round(UPLOAD_LIMITS.maxBytes / 1024)} KB). Stored on this device
-          only — real fuel-company marks are trademarks, so bring your own.
+          Drop PNG, JPEG, WebP or SVG (max {Math.round(UPLOAD_LIMITS.maxBytes / 1024)} KB). Stored locally in browser.
         </span>
       </div>
     </>
@@ -191,14 +231,14 @@ function OptionalFields({ template, options, onToggle }) {
       {template.optionalFields.map((f) => (
         <label
           key={f.id}
-          className={`choice${options[f.id] ? ' choice--on' : ''}`}
+          className={`choice choice--checkbox${options[f.id] ? ' choice--on' : ''}`}
         >
           <input
             type="checkbox"
             checked={Boolean(options[f.id])}
             onChange={(e) => onToggle(f.id, e.target.checked)}
           />
-          {f.name}
+          <span>{f.name}</span>
         </label>
       ))}
     </div>
@@ -236,7 +276,13 @@ function DataGrid({ template, values, onChange }) {
 
 function History({ items, onLoad, onDelete }) {
   if (!items.length) {
-    return <p className="history__empty">No saved bills yet. Use “Save bill”.</p>
+    return (
+      <div className="history__empty-state">
+        <IconHistory />
+        <p>No saved receipts yet.</p>
+        <span>Fill details and click "Save Receipt" to keep history.</span>
+      </div>
+    )
   }
   return (
     <div className="history__list">
@@ -245,21 +291,22 @@ function History({ items, onLoad, onDelete }) {
           <div className="history__meta">
             <div className="history__label">{b.label}</div>
             <div className="history__sub">
-              {getTemplate(b.templateId).name} ·{' '}
-              {new Date(b.createdAt).toLocaleString()}
+              {getTemplate(b.templateId).name} · {new Date(b.createdAt).toLocaleDateString()} {new Date(b.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </div>
           </div>
-          <button type="button" className="linkbtn" onClick={() => onLoad(b.id)}>
-            Load
-          </button>
-          <button
-            type="button"
-            className="linkbtn linkbtn--danger"
-            onClick={() => onDelete(b.id)}
-            aria-label={`Delete ${b.label}`}
-          >
-            Delete
-          </button>
+          <div className="history__actions">
+            <button type="button" className="btn btn--xs" onClick={() => onLoad(b.id)}>
+              Load
+            </button>
+            <button
+              type="button"
+              className="btn btn--xs btn--danger"
+              onClick={() => onDelete(b.id)}
+              aria-label={`Delete ${b.label}`}
+            >
+              Delete
+            </button>
+          </div>
         </div>
       ))}
     </div>
@@ -274,11 +321,11 @@ export default function App() {
   const [zoom, setZoom] = useState(100)
   const [saveLabel, setSaveLabel] = useState('')
   const [busy, setBusy] = useState(false)
+  const [activeTab, setActiveTab] = useState('single') // 'single' | 'bulk'
   const receiptRef = useRef(null)
 
   const template = useMemo(() => getTemplate(draft.templateId), [draft.templateId])
 
-  // Expose option state to the data grid so optional fields can be muted.
   const gridValues = useMemo(
     () => ({ ...draft.values, __options: draft.options }),
     [draft.values, draft.options],
@@ -294,242 +341,281 @@ export default function App() {
       else await exportPdf(node, filename)
     } catch (err) {
       store.setStatus?.(err.message)
-      // eslint-disable-next-line no-console
       console.error(err)
     } finally {
       setBusy(false)
     }
   }
 
+  const handleRenderZip = useCallback(
+    (rows, { onProgress, shouldCancel }) =>
+      renderBatchToZip({
+        rows,
+        onProgress,
+        shouldCancel,
+        filename: `my-bills-batch-${rows.length}`,
+        renderInto: (row, mount) => {
+          const root = createRoot(mount)
+          root.render(
+            <Receipt
+              templateId={draft.templateId}
+              values={row.values}
+              options={draft.options}
+              texture={draft.texture}
+              mark={draft.mark}
+              uploads={store.uploads}
+              width={template.width}
+            />,
+          )
+          return () => {
+            queueMicrotask(() => root.unmount())
+          }
+        },
+      }),
+    [draft.templateId, draft.options, draft.texture, draft.mark, store.uploads, template.width],
+  )
+
   return (
     <div className="app">
-      <header className="hero">
-        <div className="hero__brand">
-          <Logo />
-          {APP_NAME}
-        </div>
-        <h1 className="hero__title">Fuel Bill Generator</h1>
-        <p className="hero__lead">
-          {APP_TAGLINE} Fill in your details, preview the receipt and export it as
-          PNG or PDF — everything stays on your device.
-        </p>
-
-        <div className="promo">
-          <div>
-            <p className="promo__title">Works offline, keeps your data local</p>
-            <p className="promo__desc">
-              Your bills are stored in this browser only. No account, no upload.
-            </p>
+      {/* ---------------- Modern Minimalist Top Navigation ---------------- */}
+      <header className="navbar">
+        <div className="navbar__container">
+          <div className="navbar__brand">
+            <Logo />
+            <div className="navbar__titles">
+              <span className="navbar__name">{APP_NAME}</span>
+              <span className="navbar__subtitle">Fuel Bill Generator</span>
+            </div>
+            <span className="navbar__badge">100% Offline & Private</span>
           </div>
-          <button
-            type="button"
-            className="promo__action"
-            onClick={() => document.getElementById('history-panel')?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            View saved bills
-          </button>
-        </div>
-      </header>
 
-      <div className="workspace">
-        {/* ---------------- Left column: controls ---------------- */}
-        <div>
-          <section className="panel">
-            <div className="panel__head">Select Your Template</div>
-            <div className="panel__body">
-              <TemplatePicker value={draft.templateId} onChange={store.setTemplate} />
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel__head">Select Paper Texture</div>
-            <div className="panel__body">
-              <TexturePicker value={draft.texture} onChange={store.setTexture} />
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel__head">Select Pump Logo</div>
-            <div className="panel__body">
-              <MarkPicker
-                value={draft.mark}
-                uploads={store.uploads}
-                onChange={store.setMark}
-                onAdd={store.addLogo}
-                onRemove={store.removeLogo}
-              />
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel__head">
-              Optional Fields
-              <span className="panel__hint">shown on the receipt</span>
-            </div>
-            <div className="panel__body">
-              <OptionalFields
-                template={template}
-                options={draft.options}
-                onToggle={store.setOption}
-              />
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel__head">
-              Enter Data
-              <span className="panel__hint">updates the preview live</span>
-            </div>
-            <div className="panel__body">
-              <DataGrid
-                template={template}
-                values={gridValues}
-                onChange={store.setField}
-              />
-            </div>
-          </section>
-
-          <div className="toolbar">
+          <div className="navbar__actions">
             <button
               type="button"
-              className="btn"
+              className="btn btn--sm"
               disabled={!hasSaved}
               onClick={store.loadLastSaved}
+              title="Load your last saved receipt"
             >
-              Load Last Saved Data
-            </button>
-            <button type="button" className="btn" onClick={store.reset}>
-              Reset
+              Load Last
             </button>
             <button
               type="button"
-              className="btn"
-              onClick={() => document.getElementById('preview-panel')?.scrollIntoView({ behavior: 'smooth' })}
+              className="btn btn--sm"
+              onClick={store.reset}
+              title="Reset form to defaults"
             >
-              Preview
+              <IconReset /> Reset
             </button>
             <button
               type="button"
-              className="btn btn--primary"
+              className="btn btn--sm btn--primary"
               onClick={() => runExport('png')}
               disabled={busy}
             >
-              {busy ? 'Working…' : 'Download PNG'}
+              <IconDownload /> Download PNG
             </button>
             <button
               type="button"
-              className="btn"
+              className="btn btn--sm btn--secondary"
               onClick={() => runExport('pdf')}
               disabled={busy}
             >
-              Download PDF
+              PDF
             </button>
-            <span className="status" role="status" aria-live="polite">
-              {status}
-            </span>
           </div>
+        </div>
+      </header>
 
-          <div className="save-row">
-            <label className="sr-only" htmlFor="save-label">
-              Bill label
-            </label>
-            <input
-              id="save-label"
-              type="text"
-              placeholder="Label this bill (e.g. Van refuel)"
-              value={saveLabel}
-              onChange={(e) => setSaveLabel(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  store.saveBill(saveLabel)
-                  setSaveLabel('')
-                }
-              }}
-            />
+      {/* ---------------- Workspace Container ---------------- */}
+      <main className="workspace">
+        {/* ---------------- Left Column: Controls & Forms ---------------- */}
+        <div className="controls-column">
+
+          {/* Tab Selection: Single Receipt vs Bulk Generator */}
+          <div className="mode-tabs">
             <button
               type="button"
-              className="btn"
-              onClick={() => {
-                store.saveBill(saveLabel)
-                setSaveLabel('')
-              }}
+              className={`mode-tab${activeTab === 'single' ? ' mode-tab--active' : ''}`}
+              onClick={() => setActiveTab('single')}
             >
-              Save bill
+              Single Receipt
+            </button>
+            <button
+              type="button"
+              className={`mode-tab${activeTab === 'bulk' ? ' mode-tab--active' : ''}`}
+              onClick={() => setActiveTab('bulk')}
+            >
+              Bulk Generator
             </button>
           </div>
 
-          <section className="panel" id="history-panel" style={{ marginTop: 16 }}>
-            <div className="panel__head">
-              My Bills
-              <span className="panel__hint">{history.length} stored</span>
+          {activeTab === 'single' ? (
+            <>
+              {/* Template Selection Panel - Compact */}
+              <section className="panel panel--compact">
+                <div className="panel__head">
+                  <div className="panel__title">
+                    <span className="panel__step">1</span>
+                    Template
+                  </div>
+                  <span className="panel__hint">Choose layout</span>
+                </div>
+                <div className="panel__body">
+                  <TemplatePicker value={draft.templateId} onChange={store.setTemplate} />
+                </div>
+              </section>
+
+              {/* Texture & Pump Logo Panel */}
+              <section className="panel">
+                <div className="panel__head">
+                  <div className="panel__title">
+                    <span className="panel__step">2</span>
+                    Paper & Brand Logo
+                  </div>
+                  <span className="panel__hint">Customize texture & mark</span>
+                </div>
+                <div className="panel__body panel__body--stack">
+                  <div className="panel__group">
+                    <label className="group-label">Paper Texture</label>
+                    <TexturePicker value={draft.texture} onChange={store.setTexture} />
+                  </div>
+                  <div className="panel__group">
+                    <label className="group-label">Pump Brand Logo</label>
+                    <MarkPicker
+                      value={draft.mark}
+                      uploads={store.uploads}
+                      onChange={store.setMark}
+                      onAdd={store.addLogo}
+                      onRemove={store.removeLogo}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* Receipt Content Data & Options */}
+              <section className="panel">
+                <div className="panel__head">
+                  <div className="panel__title">
+                    <span className="panel__step">3</span>
+                    Receipt Details
+                  </div>
+                  <span className="panel__hint">Live updating</span>
+                </div>
+                <div className="panel__body panel__body--stack">
+                  <div className="panel__group">
+                    <label className="group-label">Optional Fields</label>
+                    <OptionalFields
+                      template={template}
+                      options={draft.options}
+                      onToggle={store.setOption}
+                    />
+                  </div>
+                  <div className="panel__group">
+                    <label className="group-label">Receipt Data</label>
+                    <DataGrid
+                      template={template}
+                      values={gridValues}
+                      onChange={store.setField}
+                    />
+                  </div>
+                </div>
+              </section>
+            </>
+          ) : (
+            <div className="bulk-container">
+              <BulkPanel onRenderZip={handleRenderZip} renderTemplate={template.name} />
             </div>
-            <div className="panel__body">
-              <History
-                items={history}
-                onLoad={store.loadBill}
-                onDelete={store.deleteBill}
-              />
+          )}
+
+          {status && (
+            <div className="status-toast" role="status" aria-live="polite">
+              {status}
             </div>
-          </section>
+          )}
         </div>
 
-        {/* ---------------- Right column: preview ---------------- */}
+        {/* ---------------- Right Column: Sticky Live Preview ---------------- */}
         <aside className="preview" id="preview-panel">
-          <div className="preview__head">
-            <span className="preview__title">Live Preview</span>
-            <div className="zoom">
-              <label htmlFor="zoom-slider">Zoom</label>
-              <input
-                id="zoom-slider"
-                type="range"
-                min="40"
-                max="140"
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-              />
-              <span className="zoom__value">{zoom}%</span>
-            </div>
-          </div>
-
-          <div className="preview__stage">
-            <div
-              className="preview__viewport"
-              style={{ transform: `scale(${zoom / 100})` }}
-            >
-              <div ref={receiptRef}>
-                <Receipt
-                  templateId={draft.templateId}
-                  values={draft.values}
-                  options={draft.options}
-                  texture={draft.texture}
-                  mark={draft.mark}
-                  uploads={store.uploads}
-                  width={template.width}
+          <div className="preview__card">
+            <div className="preview__head">
+              <div className="preview__title-wrap">
+                <span className="preview__dot" />
+                <span className="preview__title">Live Preview</span>
+              </div>
+              <div className="zoom">
+                <input
+                  id="zoom-slider"
+                  type="range"
+                  min="50"
+                  max="130"
+                  value={zoom}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                  aria-label="Zoom scale"
                 />
+                <span className="zoom__value">{zoom}%</span>
+              </div>
+            </div>
+
+            <div className="preview__stage">
+              <div
+                className="preview__viewport"
+                style={{ transform: `scale(${zoom / 100})` }}
+              >
+                <div ref={receiptRef}>
+                  <Receipt
+                    templateId={draft.templateId}
+                    values={draft.values}
+                    options={draft.options}
+                    texture={draft.texture}
+                    mark={draft.mark}
+                    uploads={store.uploads}
+                    width={template.width}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="preview__footer">
+              <div className="file-name-input">
+                <label htmlFor="filename-input" className="sr-only">File name</label>
+                <input
+                  id="filename-input"
+                  type="text"
+                  value={draft.filename}
+                  onChange={(e) => store.setFilename(e.target.value)}
+                  placeholder="receipt-filename"
+                />
+                <span className="file-ext">.png / .pdf</span>
+              </div>
+
+              <div className="export-button-group">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--full"
+                  onClick={() => runExport('png')}
+                  disabled={busy}
+                >
+                  <IconDownload /> {busy ? 'Generating…' : 'Export PNG'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--full"
+                  onClick={() => runExport('pdf')}
+                  disabled={busy}
+                >
+                  Export PDF
+                </button>
+              </div>
+
+              <div className="template-info">
+                <span>Font: {template.font.split(',')[0].replace(/'/g, '')}</span>
+                <span>Width: {template.width}px</span>
               </div>
             </div>
           </div>
-
-          <div className="save-row">
-            <label className="sr-only" htmlFor="filename-input">
-              File name
-            </label>
-            <input
-              id="filename-input"
-              type="text"
-              value={draft.filename}
-              onChange={(e) => store.setFilename(e.target.value)}
-              placeholder="file-name"
-            />
-            <span className="history__sub">.png / .pdf</span>
-          </div>
-
-          <p className="history__sub" style={{ marginTop: 10 }}>
-            Font: {template.font.split(',')[0].replace(/'/g, '')} · Width{' '}
-            {template.width}px
-          </p>
         </aside>
-      </div>
+      </main>
     </div>
   )
 }

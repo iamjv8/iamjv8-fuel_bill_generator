@@ -39,6 +39,7 @@ application and stores everything in `localStorage`.
 | **Export** | PNG (2× scale) and single-page PDF, generated entirely offline |
 | **Persistence** | Draft, logo library and saved-bill history survive reload; seeded with 3 demo bills |
 | **Bill history** | Save with a label, load, load-last-saved, and delete |
+| **Bulk generation** | Up to 50 bills at once with a volume range, editable grid, Excel round-trip and ZIP export |
 
 ### Pump logos
 
@@ -104,6 +105,49 @@ Nothing is uploaded anywhere — the app makes no network requests at all.
 
 ![Pump logo panel with an uploaded mark](docs/screenshot-logo-panel.png)
 
+### Bulk generation
+
+![Bulk generation panel](docs/screenshot-bulk.png)
+
+Generate up to **50 bills** at once, review and edit them in a grid, then
+download every receipt as a ZIP of PNGs.
+
+**Workflow**
+
+1. Set a **volume range** (litres) and how many bills you want
+2. Optionally fix the pump/product, or let both vary per bill
+3. **Generate** → an editable grid appears
+4. **Export Excel** to round-trip the data, or **Import Excel** to load a
+   filled sheet
+5. **Render ZIP of images** → one PNG per bill
+
+**Amounts are derived, never invented.** Volume is the input; the amount
+follows from it:
+
+```
+volume  = random(min, max) at 2dp
+rate    = pump.rates[product]
+amount  = round(volume × rate, 2)
+```
+
+That keeps every receipt internally consistent — `amount === volume × rate`
+holds for all 50 rows, which is what makes generated data read as real.
+
+**Pump lookup drives the tax fields.** Each pump carries its own address,
+GSTIN, CST, LST, VAT and per-product rates. Changing the pump on a row
+re-resolves all of them *and* recalculates the amount, because the rate moves
+with the pump. Changing the product does the same for the rate.
+
+**Import recalculates.** A hand-edited sheet cannot produce a receipt whose
+arithmetic disagrees with itself: `amount` is recomputed on import rather than
+trusted. Verified by importing a sheet with `Amount = 99999` for a row whose
+volume and rate imply `₹1,019.40` — the app stores `₹1,019.40`.
+
+**Rendering is sequential.** Each bill is mounted off-screen, rasterised, then
+unmounted before the next begins — never more than one canvas alive. A
+50-bill batch takes ~2.8 s and produces a ~38 MB ZIP. The React root is
+explicitly unmounted per bill; without that the batch leaked ~3 MB per run.
+
 ### Toolbar actions
 
 - **Load Last Saved Data** — restores the most recent history entry (disabled when empty)
@@ -156,6 +200,13 @@ fuel_bill_generator/
 │   ├── store.js        # localStorage-backed state, validation, logo library
 │   ├── templates.jsx   # The three receipt layouts (pure presentational)
 │   ├── export.js       # Canvas rasterisation + hand-written PDF writer
+│   ├── bulk/
+│   │   ├── model.js      # Pumps, products, generator options, validation
+│   │   ├── generator.js  # Seeded RNG, volume-first maths, recompute
+│   │   ├── excel.js      # .xlsx export/import (lazy-loaded SheetJS)
+│   │   ├── zip.js        # Dependency-free ZIP writer
+│   │   ├── render.js     # Sequential bill → PNG batch renderer
+│   │   └── BulkPanel.jsx # Configure / review / export UI
 │   └── styles.css      # Design tokens and application chrome
 └── docs/
 ```
@@ -247,6 +298,15 @@ Logos were verified separately end-to-end, for both bundled and uploaded marks:
 | PDF image fits inside the page | ✅ |
 | PDF image centred horizontally | ✅ |
 | PDF image is a raw sample array (no row filter bytes) | ✅ |
+| Bulk: amount === volume × rate on every row | ✅ 50/50 rows |
+| Bulk: volume stays inside the requested range | ✅ |
+| Bulk: changing pump updates GST + rate + amount | ✅ |
+| Bulk: changing product updates rate + amount | ✅ |
+| Bulk: Excel round-trip is byte-identical | ✅ 5 rows |
+| Bulk: import rejects unknown pump / product / negative volume | ✅ row-level errors |
+| Bulk: import recomputes a tampered amount | ✅ 99999 → 1019.40 |
+| Bulk: 50 bills render to a valid ZIP | ✅ 50 PNGs, 38 MB, ~2.8 s |
+| Bulk: no memory growth across repeated batches | ✅ plateaus at 46 MB |
 | Exported receipts contain no colour in the logo | ✅ max channel spread 0 |
 | Bundled SVG appears in the exported PNG | ✅ 797 KB, valid signature |
 | Bundled SVG appears in the exported PDF | ✅ stream decompresses to exact size |
@@ -374,3 +434,9 @@ originals, so the generated set spans the same range (mean 199–238).
 - Very long field values wrap rather than truncate on the Classic template.
 - The app imports no external fonts; receipts use system stacks, so exact
   glyph metrics differ slightly from the reference's bundled TTFs.
+- Bulk batches are capped at 50 bills. The ZIP is built in memory, so a
+  50-bill batch is ~38 MB; raising the cap would need streaming.
+- Bulk ZIP images use the template, texture, marks and optional-field
+  settings currently selected — one template per batch, not per row.
+- Generated batches are deliberately not written to "My Bills" history: 50
+  entries would crowd the 3 seeded bills and consume the localStorage budget.

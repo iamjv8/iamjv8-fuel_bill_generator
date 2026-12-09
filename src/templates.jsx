@@ -7,7 +7,7 @@
  * markup can be captured for PNG/PDF export.
  */
 
-import { findMark, textureSurfaceStyle } from './config.js'
+import { findMark, getTemplate, textureSurfaceStyle } from './config.js'
 
 /**
  * Resolve a mark to whatever it is: a bundled file, an inline SVG, or a
@@ -337,9 +337,14 @@ const REGISTRY = { classic: Classic, invoice: Invoice, terminal: Terminal }
 
 export default function Receipt(props) {
   const Impl = REGISTRY[props.templateId] || Classic
+  const template = getTemplate(props.templateId)
   const width = props.width || 260
   return (
-    <div style={{ width }} data-receipt-root="true" data-template={props.templateId}>
+    <div
+      style={{ width, '--receipt-font': props.font || template.font }}
+      data-receipt-root="true"
+      data-template={props.templateId}
+    >
       <Impl {...props} />
     </div>
   )
