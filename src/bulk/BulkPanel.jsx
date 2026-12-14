@@ -21,6 +21,14 @@ import {
   PRODUCTS,
   PUMPS,
   validateOptions,
+  TEXTURE_MODES,
+  MARK_MODES,
+  getBulkMarks,
+  getBulkTextures,
+  addPump,
+  updatePump,
+  deletePump,
+  getAllPumps,
 } from './model.js'
 import {
   batchTotals,
@@ -65,6 +73,233 @@ const Select = ({ label, hint, error, children, ...props }) => (
     {error && <span className="bk-field__err">{error}</span>}
   </label>
 )
+
+/* ------------------------------------------------------------------ */
+/* Fuel Station Manager                                                */
+/* ------------------------------------------------------------------ */
+
+function FuelStationManager({ pumps, onAdd, onUpdate, onDelete }) {
+  const [editingId, setEditingId] = useState(null)
+  const [formData, setFormData] = useState({
+    name: '',
+    address: '',
+    subName: '',
+    subAddress: '',
+    gstNo: '',
+    vatNo: '',
+    fipNo: '1',
+    ratePetrol: '101.94',
+    rateDiesel: '89.42',
+    ratePremium: '112.5',
+  })
+
+  const handleAdd = () => {
+    const newPump = onAdd(formData)
+    if (newPump) {
+      setFormData({
+        name: '',
+        address: '',
+        subName: '',
+        subAddress: '',
+        gstNo: '',
+        vatNo: '',
+        fipNo: '1',
+        ratePetrol: '101.94',
+        rateDiesel: '89.42',
+        ratePremium: '112.5',
+      })
+    }
+  }
+
+  const handleEdit = (pump) => {
+    setEditingId(pump.id)
+    setFormData({
+      name: pump.name,
+      address: pump.address,
+      subName: pump.subName || '',
+      subAddress: pump.subAddress || '',
+      gstNo: pump.gstNo || '',
+      vatNo: pump.vatNo || '',
+      fipNo: pump.fipNo || '1',
+      ratePetrol: pump.rates.Petrol.toFixed(2),
+      rateDiesel: pump.rates.Diesel.toFixed(2),
+      ratePremium: pump.rates.Premium.toFixed(2),
+    })
+  }
+
+  const handleUpdate = () => {
+    if (editingId) {
+      onUpdate(editingId, formData)
+      setEditingId(null)
+      setFormData({
+        name: '',
+        address: '',
+        subName: '',
+        subAddress: '',
+        gstNo: '',
+        vatNo: '',
+        fipNo: '1',
+        ratePetrol: '101.94',
+        rateDiesel: '89.42',
+        ratePremium: '112.5',
+      })
+    }
+  }
+
+  const handleCancel = () => {
+    setEditingId(null)
+    setFormData({
+      name: '',
+      address: '',
+      subName: '',
+      subAddress: '',
+      gstNo: '',
+      vatNo: '',
+      fipNo: '1',
+      ratePetrol: '101.94',
+      rateDiesel: '89.42',
+      ratePremium: '112.5',
+    })
+  }
+
+  const handleDelete = (id) => {
+    if (window.confirm('Delete this fuel station?')) {
+      onDelete(id)
+    }
+  }
+
+  return (
+    <div className="bk-fuel-stations">
+      <div className="bk-fuel-stations__header">
+        <span className="bk-flags__label">Fuel Stations</span>
+        {editingId === null && (
+          <button type="button" className="btn btn--xs" onClick={handleAdd}>
+            Add Station
+          </button>
+        )}
+        {editingId !== null && (
+          <button type="button" className="btn btn--xs" onClick={handleCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+
+      <div className="bk-fuel-stations__form">
+        <Input
+          label="Station Name"
+          value={formData.name}
+          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+          placeholder="e.g., My Fuel Hub"
+        />
+        <Input
+          label="Address"
+          value={formData.address}
+          onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+          placeholder="Full address"
+        />
+        <Input
+          label="Sub Name"
+          value={formData.subName}
+          onChange={(e) => setFormData({ ...formData, subName: e.target.value })}
+          placeholder="e.g., Authorised Fuel Station"
+        />
+        <Input
+          label="Sub Address"
+          value={formData.subAddress}
+          onChange={(e) => setFormData({ ...formData, subAddress: e.target.value })}
+          placeholder="e.g., Karnataka · IN"
+        />
+        <Input
+          label="GST No"
+          value={formData.gstNo}
+          onChange={(e) => setFormData({ ...formData, gstNo: e.target.value })}
+          placeholder="e.g., 29ABCDE1234F1Z5"
+        />
+        <Input
+          label="VAT No"
+          value={formData.vatNo}
+          onChange={(e) => setFormData({ ...formData, vatNo: e.target.value })}
+          placeholder="e.g., VAT-9087"
+        />
+        <Input
+          label="FIP No"
+          value={formData.fipNo}
+          onChange={(e) => setFormData({ ...formData, fipNo: e.target.value })}
+          placeholder="1"
+        />
+        <div className="bk-rate-row">
+          <Input
+            label="Petrol Rate"
+            value={formData.ratePetrol}
+            onChange={(e) => setFormData({ ...formData, ratePetrol: e.target.value })}
+            type="number"
+            step="0.01"
+            min="0"
+          />
+          <Input
+            label="Diesel Rate"
+            value={formData.rateDiesel}
+            onChange={(e) => setFormData({ ...formData, rateDiesel: e.target.value })}
+            type="number"
+            step="0.01"
+            min="0"
+          />
+          <Input
+            label="Premium Rate"
+            value={formData.ratePremium}
+            onChange={(e) => setFormData({ ...formData, ratePremium: e.target.value })}
+            type="number"
+            step="0.01"
+            min="0"
+          />
+        </div>
+
+        {editingId === null ? (
+          <button type="button" className="btn btn--sm btn--primary" onClick={handleAdd}>
+            Add Station
+          </button>
+        ) : (
+          <div className="bk-form-actions">
+            <button type="button" className="btn btn--sm btn--primary" onClick={handleUpdate}>
+              Save
+            </button>
+            <button type="button" className="btn btn--sm" onClick={handleCancel}>
+              Cancel
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="bk-fuel-stations__list">
+        {pumps.map((pump) => (
+          <div key={pump.id} className={`bk-fuel-station${editingId === pump.id ? ' editing' : ''}`}>
+            <div className="bk-fuel-station__info">
+              <strong>{pump.name}</strong>
+              <span className="bk-dim">{pump.address}</span>
+              <span className="bk-dim">GST: {pump.gstNo} | VAT: {pump.vatNo} | FIP: {pump.fipNo}</span>
+              <span className="bk-dim">Rates: Petrol ₹{pump.rates.Petrol} | Diesel ₹{pump.rates.Diesel} | Premium ₹{pump.rates.Premium}</span>
+            </div>
+            <div className="bk-fuel-station__actions">
+              {editingId === pump.id ? (
+                <>
+                  <button type="button" className="btn btn--xs btn--primary" onClick={handleUpdate}>Save</button>
+                  <button type="button" className="btn btn--xs" onClick={handleCancel}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn btn--xs" onClick={() => handleEdit(pump)}>Edit</button>
+                  {pumps.length > 1 && (
+                    <button type="button" className="btn btn--xs btn--danger" onClick={() => handleDelete(pump.id)}>Delete</button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 /* ------------------------------------------------------------------ */
 /* Step 1 — setup                                                      */
@@ -172,6 +407,44 @@ function Setup({ options, setOptions, errors, flags, setFlags, onGenerate, hasRo
             />
           </div>
 
+          <div className="bk-row">
+            <Select
+              label="Texture"
+              value={options.textureMode === 'random' ? '__random' : options.textureId}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v === '__random') set({ textureMode: 'random' })
+                else set({ textureMode: 'fixed', textureId: v })
+              }}
+            >
+              <option value="__random">Random</option>
+              {getBulkTextures().map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Brand Logo"
+              value={options.markMode === 'random' ? '__random' : options.markId}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v === '__random') set({ markMode: 'random' })
+                else set({ markMode: 'fixed', markId: v })
+              }}
+            >
+              <option value="__random">Random</option>
+              {getBulkMarks().map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {/* Fuel Station Management */}
+          <FuelStationManager pumps={getAllPumps()} onAdd={addPump} onUpdate={updatePump} onDelete={deletePump} />
+
           <div className="bk-flags">
             <span className="bk-flags__label">Receipt lines</span>
             {BULK_FIELD_FLAGS.map((f) => (
@@ -206,6 +479,9 @@ function Setup({ options, setOptions, errors, flags, setFlags, onGenerate, hasRo
 /* ------------------------------------------------------------------ */
 
 function Grid({ rows, onEdit }) {
+  const bulkTextures = getBulkTextures()
+  const bulkMarks = getBulkMarks()
+
   return (
     <div className="bk-gridWrap">
       <table className="bk-grid">
@@ -215,6 +491,8 @@ function Grid({ rows, onEdit }) {
             <th>Receipt</th>
             <th>Pump</th>
             <th>Product</th>
+            <th>Texture</th>
+            <th>Brand</th>
             <th className="bk-r">Volume</th>
             <th className="bk-r">Rate</th>
             <th className="bk-r">Amount</th>
@@ -252,6 +530,34 @@ function Grid({ rows, onEdit }) {
                   {PRODUCTS.map((p) => (
                     <option key={p} value={p}>
                       {p}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <select
+                  className="bk-inline"
+                  value={r.textureId || 'plain'}
+                  onChange={(e) => onEdit(i, { textureId: e.target.value })}
+                  aria-label={`Texture for row ${i + 1}`}
+                >
+                  {bulkTextures.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <select
+                  className="bk-inline"
+                  value={r.markId || 'indian-oil'}
+                  onChange={(e) => onEdit(i, { markId: e.target.value })}
+                  aria-label={`Brand logo for row ${i + 1}`}
+                >
+                  {bulkMarks.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
                     </option>
                   ))}
                 </select>

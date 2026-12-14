@@ -356,13 +356,16 @@ export default function App() {
         filename: `my-bills-batch-${rows.length}`,
         renderInto: (row, mount) => {
           const root = createRoot(mount)
+          // Use per-row texture and mark from bulk generation, fall back to draft settings
+          const rowTexture = row.textureId || draft.texture
+          const rowMark = row.markId || draft.mark
           root.render(
             <Receipt
               templateId={draft.templateId}
               values={row.values}
               options={draft.options}
-              texture={draft.texture}
-              mark={draft.mark}
+              texture={rowTexture}
+              mark={rowMark}
               uploads={store.uploads}
               width={template.width}
             />,

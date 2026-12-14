@@ -13,6 +13,8 @@
  * consistent, which is what makes generated data look real.
  */
 
+import { BRAND_MARKS, PAPER_TEXTURES } from '../config.js'
+
 /* ------------------------------------------------------------------ */
 /* Pumps                                                               */
 /* ------------------------------------------------------------------ */
@@ -91,6 +93,76 @@ export const rateFor = (pumpId, product) => {
 }
 
 /* ------------------------------------------------------------------ */
+/* Fuel Station Management (CRUD)                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Generate a unique ID for a new pump.
+ */
+const generatePumpId = (name) => {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  let id = base
+  let counter = 1
+  while (PUMPS.some((p) => p.id === id)) {
+    id = `${base}-${counter}`
+    counter += 1
+  }
+  return id
+}
+
+/**
+ * Add a new fuel station (pump).
+ * Returns the new pump object.
+ */
+export const addPump = (pumpData) => {
+  const newPump = {
+    id: generatePumpId(pumpData.name),
+    name: pumpData.name,
+    address: pumpData.address,
+    subName: pumpData.subName || '',
+    subAddress: pumpData.subAddress || '',
+    gstNo: pumpData.gstNo || '',
+    cstNo: '',
+    lstNo: '',
+    vatNo: pumpData.vatNo || '',
+    fipNo: pumpData.fipNo || '1',
+    rates: pumpData.rates || { Petrol: 101.94, Diesel: 89.42, Premium: 112.5 },
+  }
+  PUMPS.push(newPump)
+  return newPump
+}
+
+/**
+ * Update an existing fuel station (pump).
+ * Returns the updated pump object or null if not found.
+ */
+export const updatePump = (id, pumpData) => {
+  const index = PUMPS.findIndex((p) => p.id === id)
+  if (index === -1) return null
+  const updated = { ...PUMPS[index], ...pumpData, id: PUMPS[index].id } // preserve id
+  PUMPS[index] = updated
+  return updated
+}
+
+/**
+ * Delete a fuel station (pump).
+ * Returns true if deleted, false if not found.
+ * Prevents deletion if only one pump remains.
+ */
+export const deletePump = (id) => {
+  if (PUMPS.length <= 1) return false // Prevent deleting all pumps
+  const index = PUMPS.findIndex((p) => p.id === id)
+  if (index === -1) return false
+  PUMPS.splice(index, 1)
+  return true
+}
+
+/**
+ * Get all pumps for UI dropdowns/lists.
+ */
+export const getAllPumps = () => PUMPS
+
+/* ------------------------------------------------------------------ */
 /* Generation options                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -108,6 +180,10 @@ export const DEFAULT_OPTIONS = {
   dateTo: '',
   receiptPrefix: '',
   seed: '',
+  textureMode: 'random', // 'random' | 'fixed'
+  textureId: 'plain',
+  markMode: 'random', // 'random' | 'fixed'
+  markId: 'indian-oil',
 }
 
 /**
@@ -120,6 +196,33 @@ export const BULK_FIELD_FLAGS = [
   { id: 'showLst', name: 'LST No', defaultChecked: true },
   { id: 'showVat', name: 'VAT No', defaultChecked: true },
 ]
+
+/**
+ * Randomization options for bulk generation.
+ * - 'fixed': use the single value from options
+ * - 'random': pick randomly for each row
+ */
+export const TEXTURE_MODES = [
+  { id: 'fixed', name: 'Fixed' },
+  { id: 'random', name: 'Random' },
+]
+
+export const MARK_MODES = [
+  { id: 'fixed', name: 'Fixed' },
+  { id: 'random', name: 'Random' },
+]
+
+/**
+ * Get available brand marks for bulk generation (only fuel brands, no abstract marks).
+ * Excludes 'none' from random selection but keeps it available in fixed mode.
+ */
+export const getBulkMarks = () =>
+  BRAND_MARKS.filter((m) => m.id !== 'none' && m.file)
+
+/**
+ * Get available paper textures for bulk generation.
+ */
+export const getBulkTextures = () => PAPER_TEXTURES
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -169,6 +272,12 @@ export const validateOptions = (o) => {
   }
   if (o.productMode === 'fixed' && !PRODUCTS.includes(o.product)) {
     errors.product = 'Choose a product'
+  }
+  if (o.textureMode === 'fixed' && !getBulkTextures().find((t) => t.id === o.textureId)) {
+    errors.textureId = 'Choose a texture'
+  }
+  if (o.markMode === 'fixed' && !getBulkMarks().find((m) => m.id === o.markId)) {
+    errors.markId = 'Choose a mark'
   }
 
   return { ok: Object.keys(errors).length === 0, errors }

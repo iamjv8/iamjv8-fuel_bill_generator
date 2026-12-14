@@ -51,42 +51,6 @@ export const BRAND_MARKS = [
     file: '/logos/Bharat_Petroleum_logo.svg',
   },
   {
-    id: 'orbital',
-    name: 'Orbital',
-    svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Orbital">
-      <circle cx="60" cy="60" r="52" fill="none" stroke="#0b3d91" stroke-width="7"/>
-      <circle cx="60" cy="60" r="40" fill="none" stroke="#f2a01d" stroke-width="3" stroke-dasharray="6 5"/>
-      <path d="M60 32c10 10 10 30 0 40-10-10-10-30 0-40z" fill="#0b3d91"/>
-      <circle cx="60" cy="60" r="8" fill="#f2a01d"/>
-    </svg>`,
-  },
-  {
-    id: 'hexa',
-    name: 'Hexa',
-    svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hexa">
-      <path d="M60 12 104 36v48L60 108 16 84V36z" fill="none" stroke="#065f46" stroke-width="7"/>
-      <path d="M60 34 86 48v28L60 90 34 76V48z" fill="#84cc16" opacity=".85"/>
-      <path d="M52 52h16v16H52z" fill="#065f46"/>
-    </svg>`,
-  },
-  {
-    id: 'prism',
-    name: 'Prism',
-    svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Prism">
-      <path d="M60 14 108 96H12z" fill="none" stroke="#7c2d12" stroke-width="7" stroke-linejoin="round"/>
-      <path d="M60 46 84 88H36z" fill="#fb923c"/>
-      <circle cx="60" cy="30" r="6" fill="#7c2d12"/>
-    </svg>`,
-  },
-  {
-    id: 'drop',
-    name: 'Drop',
-    svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Drop">
-      <path d="M60 14c22 26 34 44 34 60a34 34 0 0 1-68 0c0-16 12-34 34-60z" fill="none" stroke="#0e7490" stroke-width="7"/>
-      <path d="M60 52c11 14 17 23 17 30a17 17 0 0 1-34 0c0-7 6-16 17-30z" fill="#22d3ee"/>
-    </svg>`,
-  },
-  {
     id: 'none',
     name: 'No mark',
     svg: '',

@@ -23,6 +23,8 @@ import {
   PUMPS,
   getPump,
   rateFor,
+  getBulkMarks,
+  getBulkTextures,
 } from './model.js'
 
 /* ------------------------------------------------------------------ */
@@ -103,6 +105,12 @@ const generateRow = (o, rng, index) => {
   const pump = o.pumpMode === 'fixed' ? getPump(o.pumpId) : pick(rng, PUMPS)
   const product = o.productMode === 'fixed' ? o.product : pick(rng, PRODUCTS)
 
+  // Randomly pick texture and mark per row if mode is 'random'
+  const bulkTextures = getBulkTextures()
+  const bulkMarks = getBulkMarks()
+  const texture = o.textureMode === 'random' ? pick(rng, bulkTextures) : bulkTextures.find((t) => t.id === o.textureId) || bulkTextures[0]
+  const mark = o.markMode === 'random' ? pick(rng, bulkMarks) : bulkMarks.find((m) => m.id === o.markId) || bulkMarks[0]
+
   const vmin = Math.min(Number(o.volumeMin), Number(o.volumeMax))
   const vmax = Math.max(Number(o.volumeMin), Number(o.volumeMax))
   const volume = round(vmin + rng() * (vmax - vmin), 2)
@@ -143,6 +151,8 @@ const generateRow = (o, rng, index) => {
     volume,
     rate,
     amount,
+    textureId: texture.id,
+    markId: mark.id,
     // Display-ready values, matching the receipt templates.
     values: {
       address: pump.address,
@@ -158,13 +168,16 @@ const generateRow = (o, rng, index) => {
       rate: rate.toFixed(2),
       volume: pad(volume, 4, 2),
       amount: amount.toFixed(2),
-      vehicleNo: `KA${randInt(rng, 10, 99)}${String.fromCharCode(65 + randInt(rng, 0, 25))}${String.fromCharCode(65 + randInt(rng, 0, 25))}${randInt(rng, 1000, 9999)}`,
-      mobileNo: rng() > 0.6 ? `9${randInt(rng, 100000000, 999999999)}` : 'Not Entered',
+      // Vehicle and Mobile default to "Not Entered"
+      vehicleNo: 'Not Entered',
+      mobileNo: 'Not Entered',
       date: formatDate(when),
       time: formatTime(when),
       gstNo: pump.gstNo,
-      cstNo: pump.cstNo,
-      lstNo: pump.lstNo,
+      // CST and LST kept blank
+      cstNo: '',
+      lstNo: '',
+      // VAT aligned with pump (like GST)
       vatNo: pump.vatNo,
       attendantId: `ATT-${randInt(rng, 10, 99)}`,
       fccDate: formatDate(when),
@@ -279,8 +292,10 @@ export const recomputeRow = (row, patch) => {
     subName: pump.subName,
     subAddress: pump.subAddress,
     gstNo: pump.gstNo,
-    cstNo: pump.cstNo,
-    lstNo: pump.lstNo,
+    // CST and LST kept blank
+    cstNo: '',
+    lstNo: '',
+    // VAT aligned with pump (like GST)
     vatNo: pump.vatNo,
     fipNo: pump.fipNo,
     product: next.product,
@@ -288,6 +303,10 @@ export const recomputeRow = (row, patch) => {
     volume: pad(volume, 4, 2),
     amount: amount.toFixed(2),
   }
+
+  // Preserve textureId and markId if they were in the patch
+  if (patch.textureId) next.textureId = patch.textureId
+  if (patch.markId) next.markId = patch.markId
 
   return next
 }
